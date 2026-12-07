@@ -74,7 +74,7 @@ REPORT RequestId: 2e618b4d-d7ff-48b3-9633-027e7098d9d1    Duration: 1820.34 ms  
 
 ## 宿題
 
-**進捗**　講座用AWSで初回デプロイ、入力上限変更、発展1のGemini接続を実測。発展2は2-1の最初の実機planまで確認した。
+**進捗**　講座用AWSで初回デプロイ、入力上限変更、発展1のGemini接続を実測。発展2-1では受講者本人がエイリアスの導入計画を適用し、版1（Nova Lite）への配信を開始した。
 
 ### 基礎
 
@@ -133,6 +133,10 @@ REPORT RequestId: 7dffb9e0-4bcb-47e4-a2b0-47171b4644c2    Duration: 2879.61 ms  
   # aws_lambda_permission.api_gateway must be replaced
 Plan: 3 to add, 3 to change, 2 to destroy.
 ```
+
+受講者本人がこのplanを確認して適用した。結果は `Apply complete! Resources: 3 added, 3 changed, 2 destroyed.`。AWSで `live` の向き先が版1、追加配分が空、版1のモデルが `us.amazon.nova-lite-v1:0` であることを確認した。
+
+エイリアス導入後、受講者が画面から「1足す1は？」と送った。16:45:54（日本時間）の版1のログでNova Liteが「1 足す 1 は 2 です。」と回答したことを確認した。次に、旧版を版1に固定し、Nova Microを使う新版に10%を配る計画を保存した。結果は `Plan: 0 to add, 2 to change, 0 to destroy.` で、変更対象は `aws_lambda_function.chat` と `aws_lambda_alias.live` のみだった。
 
 実測時には、[集計スクリプト](measure_canary.py) で `live` を30回呼び、実行版・HTTPステータス・終了理由・ウォーム実行時間を照合する。地名が指定順かを自動チェックし、表示された回答例も読む。
 
