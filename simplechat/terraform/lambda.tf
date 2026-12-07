@@ -28,22 +28,30 @@ resource "aws_iam_role_policy_attachment" "chat_lambda_basic" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
-# Terraform はシークレットの ARN だけを読み、値は実行時に Lambda が取得する。
-data "aws_secretsmanager_secret" "gemini" {
-  name = "${var.project_name}/gemini-api-key"
-}
-
-data "aws_iam_policy_document" "read_gemini_key" {
+# Bedrock のモデルを呼び出す権限
+data "aws_iam_policy_document" "chat_lambda_bedrock" {
   statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [data.aws_secretsmanager_secret.gemini.arn]
+    actions = [
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+    ]
+    resources = ["*"]
+  }
+
+  # 共有の Bedrock のロールを引き受ける権限（第 7 回の授業のための一時的な仕組み）
+  dynamic "statement" {
+    for_each = var.shared_bedrock_role_arn == "" ? [] : [var.shared_bedrock_role_arn]
+    content {
+      actions   = ["sts:AssumeRole"]
+      resources = [statement.value]
+    }
   }
 }
 
-resource "aws_iam_role_policy" "read_gemini_key" {
-  name   = "read-gemini-key"
+resource "aws_iam_role_policy" "chat_lambda_bedrock" {
+  name   = "bedrock-invoke"
   role   = aws_iam_role.chat_lambda.id
-  policy = data.aws_iam_policy_document.read_gemini_key.json
+  policy = data.aws_iam_policy_document.chat_lambda_bedrock.json
 }
 
 # ロググループを Terraform で管理し、保持期間を設定する。
@@ -75,14 +83,14 @@ resource "aws_lambda_function" "chat" {
 
   environment {
     variables = {
-      MODEL_ID          = var.model_id
-      GEMINI_SECRET_ARN = data.aws_secretsmanager_secret.gemini.arn
+      MODEL_ID                = var.model_id
+      SHARED_BEDROCK_ROLE_ARN = var.shared_bedrock_role_arn
     }
   }
 
   depends_on = [
     aws_iam_role_policy_attachment.chat_lambda_basic,
-    aws_iam_role_policy.read_gemini_key,
+    aws_iam_role_policy.chat_lambda_bedrock,
     aws_cloudwatch_log_group.chat_lambda,
   ]
 }
