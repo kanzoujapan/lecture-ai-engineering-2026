@@ -64,12 +64,12 @@
 
 CloudFront 配信IDは `E234KK45EV2AT9`。配信したHTMLでチャット画面と `/config.js` の読み込みを確認した。トークンを付けずに同じ `POST /chat` を呼ぶと `HTTP/2 401` が返った。
 
-ブラウザからの認証済み送信は確認待ち。次は、初回構成でLambdaを直接呼び出した際のログ（12月7日 16:24 JST）。同じ質問を入力上限の実装でも使用した。
+受講者本人がログインして「日本の首都を漢字二文字で答えてください。」と送信した。12月7日 16:37:23（日本時間）のCloudWatchログで、Nova Liteが「東京」と答えたあとに説明を続けたことを確認した。首都は正答だったが、二文字の指定には従わなかった。入力13・出力188トークン、Lambdaの実行時間は1820.34 msだった。
 
 ```text
 Using model: us.amazon.nova-lite-v1:0
-Bedrock response: {"output": {"message": {"content": [{"text": "日本の首都は「東京」です。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 346, "outputTokens": 10, "totalTokens": 356, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
-REPORT RequestId: c1e698a0-8bcb-42c1-8a99-f9e97a79efb5    Duration: 2653.40 ms    Billed Duration: 3012 ms    Memory Size: 128 MB    Max Memory Used: 90 MB    Init Duration: 358.33 ms
+Bedrock response: {"output": {"message": {"content": [{"text": "日本の首都は「東京」です。東京は「とうきょう」と読みます。東京は、日本の政治、経済、文化の中心地であり、世界有数の大都市です。東京は「東」と「京」の二文字から成り、「東の京」つまり「東の都」を意味しています。東京は、古くは「江戸」として知られ、江戸時代には徳川将軍家の居城があり、その後明治維新を経て、1868年に東京と改称されました。東京は、数多くの観光名所や文化施設があり、また、様々な食べ物やショッピングを楽しむことができます。東京は、新宿、渋谷、銀座、秋葉原、原宿などの有名な地域や、東京スカイツリーや東京タワーなどの象徴的な建物で知られています。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 13, "outputTokens": 188, "totalTokens": 201, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+REPORT RequestId: 2e618b4d-d7ff-48b3-9633-027e7098d9d1    Duration: 1820.34 ms    Billed Duration: 1821 ms    Memory Size: 128 MB    Max Memory Used: 90 MB
 ```
 
 ## 宿題
@@ -80,7 +80,7 @@ REPORT RequestId: c1e698a0-8bcb-42c1-8a99-f9e97a79efb5    Duration: 2653.40 ms  
 
 CloudFront から画面を配信し、S3 の静的ファイルは CloudFront の署名付きリクエストで取得する。画面の URL はログイン前でも開ける。API Gateway は `POST /chat` で Cognito のトークンを検証する。サインアップは管理者に限定され、招待された利用者がログインできる。Lambda が Bedrock を呼び、CloudWatch Logs にモデル名・トークン数・実行時間を残す。
 
-米国東部の Nova Lite オンデマンド単価は入力1,000トークンあたり0.00006ドル、出力1,000トークンあたり0.00024ドル。月間質問数は100人 × 1日10問 × 20日で20,000問と仮定する。比較用に、Lambdaへ直接送った1,001文字の質問では入力346・出力10トークンだった。仮に月の全質問がこの長さなら、20,000 × (346 × 0.00006 + 10 × 0.00024) ÷ 1,000 = **月0.4632ドル**。無料枠を差し引く前の推論料で、Lambda・API Gateway・配信・ログの料金は別途かかる。[AWS米国東部の料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.csv)
+米国東部のNova Liteの推論料は、1,000トークンあたり入力0.00006ドル、出力0.00024ドル。100人が1日10問を月20日送り、1問あたりの使用量が今回のブラウザ送信と同じなら、月の推論料は 20,000 × (13 × 0.00006 + 188 × 0.00024) ÷ 1,000 = **0.918ドル**になる。今回は二文字で答えるよう頼んでも出力が188トークンに達したため、質問文の長さだけで利用料を見積もると過小評価になる。無料枠適用前の試算で、配信・API・Lambda・ログなどの料金は別途かかる。[AWS米国東部の料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.csv)
 
 ### 実装
 
@@ -126,7 +126,7 @@ REPORT RequestId: 7dffb9e0-4bcb-47e4-a2b0-47171b4644c2    Duration: 2879.61 ms  
 
 ### AIの利用と本人確認
 
-Codex が実装・テスト・コマンド実行と記録の整理を担当した。受講者本人が講座用AWSポータルにログインした。
+Codex が実装・テスト・コマンド実行と記録の整理を担当した。受講者本人が講座用AWSポータルとチャット画面にログインし、首都を尋ねる質問を送信した。Codexがその質問と同じ実行の応答・使用量をCloudWatchで照合した。
 
 ## 片付け
 
