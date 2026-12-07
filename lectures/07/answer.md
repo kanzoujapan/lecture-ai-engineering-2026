@@ -74,7 +74,7 @@ REPORT RequestId: 2e618b4d-d7ff-48b3-9633-027e7098d9d1    Duration: 1820.34 ms  
 
 ## 宿題
 
-**進捗**　講座用AWSで初回デプロイ、入力上限変更、発展1のGemini接続を実測。発展2はTerraform構成と事前テストまで。
+**進捗**　講座用AWSで初回デプロイ、入力上限変更、発展1のGemini接続を実測。発展2は2-1の最初の実機planまで確認した。
 
 ### 基礎
 
@@ -121,6 +121,18 @@ REPORT RequestId: 7dffb9e0-4bcb-47e4-a2b0-47171b4644c2    Duration: 2879.61 ms  
 事前に決めた切り替え条件は、両版でエラー0件、新版のウォーム実行時間の中央値が旧版の2倍以内、同じ質問に正しく最後まで答えることとする。新版のウォーム実行が3件未満なら、追加で呼び出してから判断する。
 
 `live` エイリアスを経由して公開済みの2版に配分するTerraform構成を用意した。プロバイダーをモックにした4件のテストで、初期状態では単一の公開版に100%、カナリアが旧版90%・新版10%、切り戻しが旧版100%、同じ版を配分先と切り替え先に指定すると失敗することを確認した。[発展2の構成](https://github.com/kanzoujapan/lecture-ai-engineering-2026/commit/edaf98f)
+
+2-1の開始時点で、講座用の `Student` ロールと対象アカウントが一致し、Nova Liteの構成で `terraform plan` が `No changes.` を返すことを確認した。続いて、API Gateway が公開版を指す `live` エイリアス経由で呼び出すように設定し、次のplanを保存した。削除2件の内訳はAPI GatewayのデプロイとLambda呼び出し許可の置き換えである。
+
+```text
+  # aws_api_gateway_deployment.chatbot must be replaced
+  # aws_api_gateway_integration.chat_post will be updated in-place
+  # aws_api_gateway_stage.prod will be updated in-place
+  # aws_lambda_alias.live will be created
+  # aws_lambda_function.chat will be updated in-place
+  # aws_lambda_permission.api_gateway must be replaced
+Plan: 3 to add, 3 to change, 2 to destroy.
+```
 
 実測時には、[集計スクリプト](measure_canary.py) で `live` を30回呼び、実行版・HTTPステータス・終了理由・ウォーム実行時間を照合する。地名が指定順かを自動チェックし、表示された回答例も読む。
 
