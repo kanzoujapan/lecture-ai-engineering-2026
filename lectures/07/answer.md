@@ -1,79 +1,107 @@
-# 第7回 解答
+# 第7回　AWSへのデプロイと段階的な切り替え
 
 ## 演習
 
-<!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
+講座用SSOの `Student` ロールと対象アカウントの一致を確認し、米国東部（バージニア北部）で作業した。受講者1名を許可した構成で、フロントエンドのビルドと `terraform validate` に成功した。
 
-- STEP 3 の plan の最後の行：
-- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
+### STEP 3　初回の変更計画
 
-```text
-
-```
-
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
-- STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
+`Plan: 36 to add, 0 to change, 0 to destroy.`　Lambda に付与する推論権限は `bedrock:InvokeModel` と `bedrock:InvokeModelWithResponseStream`。共有ロールを使うための `sts:AssumeRole` は講座指定のロールに限られていた。
 
 ```text
+  # aws_lambda_function.chat will be created
+  + resource "aws_lambda_function" "chat" {
+      + architectures                  = (known after apply)
+      + arn                            = (known after apply)
+      + code_sha256                    = (known after apply)
+      + filename                       = "./.build/chat_lambda.zip"
+      + function_name                  = "simplechat-chat"
+      + handler                        = "index.lambda_handler"
+      + id                             = (known after apply)
+      + invoke_arn                     = (known after apply)
+      + last_modified                  = (known after apply)
+      + memory_size                    = 128
+      + package_type                   = "Zip"
+      + publish                        = false
+      + qualified_arn                  = (known after apply)
+      + qualified_invoke_arn           = (known after apply)
+      + region                         = "us-east-1"
+      + reserved_concurrent_executions = -1
+      + response_streaming_invoke_arn  = (known after apply)
+      + role                           = (known after apply)
+      + runtime                        = "python3.14"
+      + signing_job_arn                = (known after apply)
+      + signing_profile_version_arn    = (known after apply)
+      + skip_destroy                   = false
+      + source_code_hash               = "brxEawySDbKyPxuBaYHMWxOTTst568fAsfmeVyulcu0="
+      + source_code_size               = (known after apply)
+      + tags_all                       = {
+          + "Environment" = "Dev"
+          + "ManagedBy"   = "Terraform"
+          + "Project"     = "simplechat"
+        }
+      + timeout                        = 30
+      + version                        = (known after apply)
 
+      + environment {
+          + variables = {
+              + "MODEL_ID"                = "us.amazon.nova-lite-v1:0"
+              + "SHARED_BEDROCK_ROLE_ARN" = "arn:aws:iam::<ACCOUNT_ID>:role/simplechat-shared-bedrock"
+            }
+        }
+
+      + ephemeral_storage (known after apply)
+
+      + logging_config (known after apply)
+
+      + tracing_config (known after apply)
+    }
 ```
 
-- 気づき・疑問：
+### STEP 4・5　配信と認証
+
+`Apply complete! Resources: 36 added, 0 changed, 0 destroyed.`
+
+CloudFront 配信IDは `E234KK45EV2AT9`。配信したHTMLでチャット画面と `/config.js` の読み込みを確認した。トークンを付けずに同じ `POST /chat` を呼ぶと `HTTP/2 401` が返った。
 
 ## 宿題
 
-<!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
+**進捗**　初回デプロイ済み。以下ではAWSでの観測、ローカルでの検証、今後の判定条件を区別した。
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
-- やったこと：
-- 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
-- AI ツールを使った箇所と、自分で確かめた範囲：
-- 気づき・疑問：
+### 基礎
 
-### 実装 の記録
+CloudFront から画面を配信し、S3 の静的ファイルは CloudFront の署名付きリクエストで取得する。画面の URL はログイン前でも開ける。API Gateway は `POST /chat` で Cognito のトークンを検証する。サインアップは管理者に限定され、招待された利用者がログインできる。Lambda が Bedrock を呼び、CloudWatch Logs にモデル名・トークン数・実行時間を残す。
 
-<!-- 実装まで進んだら書きます。 -->
+米国東部の Nova Lite オンデマンド単価は入力1,000トークンあたり0.00006ドル、出力1,000トークンあたり0.00024ドル。月間質問数は100人 × 1日10問 × 20日で20,000問と仮定する。画面からの1問の実測を使い、推論費を算出する。[AWS米国東部の料金表](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonBedrock/current/us-east-1/index.csv)
 
-- 変更したところと理由：
-- plan の差分（最後の行と、変わるリソース）：
-- 変更の前後の結果（同じ質問での違い）：
-- 戻し方と、戻した結果：
+### 実装
 
-### 発展1 の記録
+長い入力をモデル呼び出し前に拒否するため、`MAX_MESSAGE_CHARS` を4,000文字から1,000文字に下げる。この定数は過去の各発言にも効くため、以前は送信できた履歴を引き継ぐとエラーになる場合がある。ローカルでモデルをモックにして境界値を確認した。変更後は1,000文字でHTTP 200、1,001文字でHTTP 400になり、後者ではモデルの呼び出しが0回だった。
 
-<!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
+### 発展1　Gemini APIへの接続
 
-- 接続先と、使ったモデル：
-- API の仕様（認証・リクエストとレスポンスの形）：
-- API キーの渡し方：
-- 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+講座の `gemini-3.5-flash-lite` を使用した。画面との会話履歴では `assistant` を保ち、Googleに送るときに `model` に変換した。認証には `x-goog-api-key` ヘッダーを使う。回答は `candidates[0].content.parts` の表示用テキストをつなぎ、`finishReason` と `usageMetadata` をログに残す。[GoogleのAPI仕様](https://ai.google.dev/api/generate-content)
 
-### 発展2 の記録
+| Googleの実APIに送った内容 | 観測した結果 |
+|---|---|
+| Bedrock と同じ `content` フィールドに「日本の首都を漢字二文字で答えてください。」を入れた | HTTP 400 `INVALID_ARGUMENT`。エラーは `contents[0]` の `content` が不明と示した。 |
+| 同じ質問を `parts` に入れた | HTTP 200、回答「東京」、合計13トークン。 |
+| ローカルからLambdaハンドラーを実行。会話で「若葉」を伝え、最後に合言葉を質問した | 回答「若葉」、入力28・出力2トークン、終了理由 `STOP`。画面に返す履歴は `user → assistant → user → assistant` の順を保った。 |
 
-<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
+`assistant` をそのまま付けたリクエストも今回のAPIではHTTP 200だった。400の原因は本文のフィールド名と切り分けられた。Lambda用の実装では、Terraform はシークレットのARNを参照し、実行ロールはその1件について `GetSecretValue` を持つ。キーの値は実行時に読み出して再利用する。[発展1の実装](https://github.com/kanzoujapan/lecture-ai-engineering-2026/commit/f1fc4dd)
 
-- 2-1 判断の基準（Green を出す前に決めたもの）：
-- 2-1 Green の変更：
-- 2-1 各段階の plan の最後の行（エイリアス化・カナリア・切り替え・切り戻し）：
-- 2-1 カナリアの結果（バージョンごとの回数、ログで見た違い）：
-- 2-1 切り替えたか、切り戻したか、その理由：
-- 2-1 切り戻しにかかった時間：
-- 2-1 Terraform を通さずに切り戻したときの plan と、どちらにそろえたか：
-- 2-2 使った AI と、指示（貼り付け）：
-- 2-2 ① デプロイの報告と、自分の判断：
-- 2-2 ② カナリアの状況の報告と、自分の判断：
-- 2-2 ③ 切り替えの報告と、自分の判断：
-- 2-2 AI の誤り・ルールに反した動き、自分で行った 2-1 との違い：
+### 発展2　カナリア公開と切り戻し
+
+事前に決めた切り替え条件は、両版でエラー0件、新版のウォーム実行時間の中央値が旧版の2倍以内、同じ質問に正しく最後まで答えることとする。新版のウォーム実行が3件未満なら、追加で呼び出してから判断する。
+
+`live` エイリアスを経由して公開済みの2版に配分するTerraform構成を用意した。プロバイダーをモックにした4件のテストで、初期状態が新版100%、カナリアが旧版90%・新版10%、切り戻しが旧版100%、同じ版を配分先と切り替え先に指定すると失敗することを確認した。[発展2の構成](https://github.com/kanzoujapan/lecture-ai-engineering-2026/commit/edaf98f)
+
+実測時には、[集計スクリプト](measure_canary.py) で `live` を30回呼び、実行版・HTTPステータス・終了理由・ウォーム実行時間を照合する。地名が指定順かを自動チェックし、表示された回答例も読む。
+
+### AIの利用と本人確認
+
+Codex が実装・テスト・コマンド実行と記録の整理を担当した。受講者本人が講座用AWSポータルにログインした。
 
 ## 片付け
 
-<!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
-     期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
-
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+発展課題を継続するため、実測と提出を終えたあとでアプリ、state用バケット、発展1のシークレットを片付ける。
