@@ -15,6 +15,13 @@ QUESTION = "北海道、青森県、岩手県の県庁所在地を、この順�
 EXPECTED = ("札幌", "青森", "盛岡")
 
 
+def correct_city_order(answer):
+    # 質問を言い直した「青森県」を県庁所在地の「青森」として数えない。
+    city_text = answer.replace("青森県", "")
+    positions = [city_text.find(city) for city in EXPECTED]
+    return all(i >= 0 for i in positions) and positions == sorted(positions)
+
+
 def observe(function, output):
     event = {"body": json.dumps({"message": QUESTION, "conversationHistory": []})}
     metadata = json.loads(subprocess.check_output([
@@ -28,11 +35,10 @@ def observe(function, output):
     answer = body.get("response", "")
     finish = re.search(r'"stopReason"\s*:\s*"([^"]+)"', logs)
     duration = re.search(r'REPORT RequestId:[^\n]*?\bDuration: ([\d.]+) ms', logs)
-    positions = [answer.find(city) for city in EXPECTED]
     return metadata["ExecutedVersion"], {
         "error": bool(metadata.get("FunctionError")) or response.get("statusCode") != 200,
         "complete": bool(finish and finish[1] == "end_turn"),
-        "correct": all(i >= 0 for i in positions) and positions == sorted(positions),
+        "correct": correct_city_order(answer),
         "warm_ms": float(duration[1]) if duration and "Init Duration:" not in logs else None,
         "answer": answer,
     }
