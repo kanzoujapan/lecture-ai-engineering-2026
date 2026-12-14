@@ -28,4 +28,24 @@ STEP 1 の第3問では API が2回 503 を返し、自動再試行で合格し�
 
 ## 宿題
 
-取り組んだレベルは **発展**。
+**取り組んだレベル　発展**
+
+### やったこと
+
+配布された [gate.yml](gate.yml) を [.github/workflows/gate.yml](../../.github/workflows/gate.yml) に置き、fork の Actions に `GEMINI_API_KEY` を登録した。[検証用 PR #8](https://github.com/kanzoujapan/lecture-ai-engineering-2026/pull/8)（`lec08-gate-test` → `lec08`）で演習と同じ1行を消し、チェックが失敗するのを待ってから `git revert` で復元した。
+
+### 結果
+
+| 検証用ブランチの変更 | 段階0のテストと変更検出 | 段階1の合格数 | 出典付与率 | PR のチェック |
+|---|---|---|---|---|
+| `55125f6` で削除 | 28件合格、指示が変化 | 0/3 | 0% | [失敗（✗）](https://github.com/kanzoujapan/lecture-ai-engineering-2026/actions/runs/49236821199/job/151473584081) |
+| `93b41d2` で復元 | 28件合格、変化なし | 3/3 | 100% | [成功（✓）](https://github.com/kanzoujapan/lecture-ai-engineering-2026/actions/runs/49237108569/job/151474524465) |
+
+削除後は `lec01-5steps`、`lec02-lora`、`lec03-loop` の全問で「検索」「検索エラーなし」が通り、「出典」「根拠の回」が落ちた。段階1の終了コードは1で、PR に「All checks have failed」と表示された。復元後は自動で再実行され、3問とも4項目に合格し、表示が「All checks have passed」に変わった。最後に `lec08` との差分が0件になったことを確認し、検証用 PR はマージせずに閉じた。
+
+### 気づき・疑問
+
+失敗時も PR にマージボタンが表示されていた。今回の `lec08` はブランチ保護が無効で、実際に確認できたのはチェックの失敗までだった。チームで運用するなら次の2点を分けて対策したい。
+
+- **合格をマージ条件にする。** [ブランチ保護](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)で `gate` を必須にする。ただし、雛形ではキーが空だと段階1を省略して警告だけで終わる。退行検査も必須にする場合は、信頼できる実行環境で3問すべての判定が完了したことを確認し、未実行のまま通さないようにする。
+- **判定基準を守る。** 例えば、指示の変更と同じ PR で出典チェックを消せば、今回の退行を見逃す。マージ先の [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) で `.github/`（CODEOWNERS 自体を含む）、`app/gate.py`、`data/eval/`、`tests/` に評価担当者を指定し、ブランチ保護で変更者以外の担当者の承認を必須にする。
